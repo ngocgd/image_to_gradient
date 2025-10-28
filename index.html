@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image to Gradient Converter</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 1200px; margin: 0 auto;
+            background: white; border-radius: 16px; padding: 40px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        h1 { text-align: center; color: #333; margin-bottom: 10px; font-size: 2.5em; }
+        .subtitle { text-align: center; color: #666; margin-bottom: 30px; }
+        .upload-section { text-align: center; margin: 30px 0; }
+        .upload-box {
+            border: 3px dashed #ccc; border-radius: 12px; padding: 40px;
+            cursor: pointer; transition: all 0.3s ease; background: #fafafa;
+        }
+        .upload-box:hover { border-color: #667eea; background: #f0f0ff; }
+        .upload-box.dragover { border-color: #667eea; background: #e8e8ff; }
+        input[type="file"] { display: none; }
+        .url-input-container { margin: 20px 0; display: flex; gap: 10px; }
+        input[type="url"] {
+            flex: 1; padding: 12px; border: 2px solid #ddd;
+            border-radius: 8px; font-size: 16px;
+        }
+        button {
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; border: none; border-radius: 8px; cursor: pointer;
+            font-size: 16px; font-weight: 600; transition: transform 0.2s;
+        }
+        button:hover { transform: translateY(-2px); }
+        button:active { transform: translateY(0); }
+        .results { display: none; margin-top: 40px; }
+        .results.show { display: block; }
+        .preview-section {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 20px 0;
+        }
+        .image-preview, .gradient-preview {
+            border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .image-preview img { width: 100%; display: block; }
+        .gradient-preview { min-height: 300px; }
+        .color-palette { display: flex; gap: 10px; margin: 20px 0; flex-wrap: wrap; }
+        .color-swatch {
+            flex: 1; min-width: 80px; height: 80px; border-radius: 8px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: white; font-weight: bold; text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15); cursor: pointer;
+            transition: transform 0.2s; font-size: 12px;
+        }
+        .color-swatch:hover { transform: scale(1.05); }
+        .gradient-options { display: flex; gap: 10px; margin: 20px 0; flex-wrap: wrap; }
+        .gradient-option {
+            padding: 10px 20px; background: #f0f0f0;
+            border: 2px solid #ddd; border-radius: 8px;
+            cursor: pointer; transition: all 0.2s;
+        }
+        .gradient-option.active { background: #667eea; color: white; border-color: #667eea; }
+        .code-block {
+            background: #2d2d2d; color: #f8f8f2; padding: 15px;
+            border-radius: 8px; margin: 10px 0; overflow-x: auto;
+            font-family: 'Courier New', monospace; font-size: 14px; position: relative;
+        }
+        .copy-btn {
+            position: absolute; top: 10px; right: 10px;
+            padding: 6px 12px; font-size: 12px; background: #4CAF50;
+        }
+        .copy-btn.copied { background: #45a049; }
+        h2 {
+            color: #333; margin-top: 30px;
+            border-bottom: 2px solid #667eea; padding-bottom: 10px;
+        }
+        canvas { display: none; }
+        .slider-container { margin: 20px 0; }
+        .slider-container label {
+            display: block; margin-bottom: 8px; color: #555; font-weight: 600;
+        }
+        input[type="range"] {
+            width: 100%; height: 6px; border-radius: 3px;
+            background: #ddd; outline: none;
+        }
+        @media (max-width: 768px) {
+            .preview-section { grid-template-columns: 1fr; }
+            .container { padding: 20px; }
+            h1 { font-size: 1.8em; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎨 Image to Gradient Converter</h1>
+        <p class="subtitle">Extract colors from any image and create beautiful CSS gradients</p>
+        
+        <div class="upload-section">
+            <div class="upload-box" id="uploadBox">
+                <h3>📸 Drop an image here or click to upload</h3>
+                <p>Supports: JPG, PNG, GIF, WebP</p>
+                <input type="file" id="fileInput" accept="image/*">
+            </div>
+            
+            <div class="url-input-container">
+                <input type="url" id="urlInput" placeholder="Or paste an image URL here...">
+                <button onclick="loadFromUrl()">Load from URL</button>
+            </div>
+            
+            <div class="slider-container">
+                <label for="colorCount">Number of colors: <span id="colorCountValue">5</span></label>
+                <input type="range" id="colorCount" min="2" max="10" value="5" 
+                       oninput="document.getElementById('colorCountValue').textContent = this.value">
+            </div>
+        </div>
+        
+        <canvas id="canvas"></canvas>
+        
+        <div class="results" id="results">
+            <h2>Preview</h2>
+            <div class="preview-section">
+                <div class="image-preview">
+                    <img id="previewImage" alt="Uploaded image">
+                </div>
+                <div class="gradient-preview" id="gradientPreview"></div>
+            </div>
+            
+            <h2>Extracted Colors</h2>
+            <div class="color-palette" id="colorPalette"></div>
+            
+            <h2>Gradient Type</h2>
+            <div class="gradient-options">
+                <div class="gradient-option active" data-type="linear-135">Linear 135°</div>
+                <div class="gradient-option" data-type="linear-90">Linear 90°</div>
+                <div class="gradient-option" data-type="linear-180">Linear 180°</div>
+                <div class="gradient-option" data-type="radial">Radial</div>
+                <div class="gradient-option" data-type="conic">Conic</div>
+            </div>
+            
+            <h2>CSS Code</h2>
+            <div class="code-block">
+                <button class="copy-btn" onclick="copyCSSCode()">Copy</button>
+                <code id="cssCode"></code>
+            </div>
+            
+            <h2>Tailwind CSS</h2>
+            <div class="code-block">
+                <button class="copy-btn" onclick="copyTailwindCode()">Copy</button>
+                <code id="tailwindCode"></code>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let currentColors = [];
+        let currentGradientType = 'linear-135';
+        
+        const uploadBox = document.getElementById('uploadBox');
+        const fileInput = document.getElementById('fileInput');
+        
+        uploadBox.addEventListener('click', () => fileInput.click());
+        uploadBox.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadBox.classList.add('dragover');
+        });
+        uploadBox.addEventListener('dragleave', () => uploadBox.classList.remove('dragover'));
+        uploadBox.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadBox.classList.remove('dragover');
+            const file = e.dataTransfer.files[0];
+            if (file && file.type.startsWith('image/')) handleImage(file);
+        });
+        
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) handleImage(file);
+        });
+        
+        document.querySelectorAll('.gradient-option').forEach(option => {
+            option.addEventListener('click', () => {
+                document.querySelectorAll('.gradient-option').forEach(o => o.classList.remove('active'));
+                option.classList.add('active');
+                currentGradientType = option.dataset.type;
+                updateGradient();
+            });
+        });
+        
+        function handleImage(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => processImage(img);
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+        
+        function loadFromUrl() {
+            const url = document.getElementById('urlInput').value;
+            if (!url) {
+                alert('Please enter an image URL');
+                return;
+            }
+            
+            const img = new Image();
+            img.crossOrigin = 'Anonymous';
+            img.onload = () => processImage(img);
+            img.onerror = () => alert('Failed to load image. Check CORS settings or URL.');
+            img.src = url;
+        }
+        
+        function processImage(img) {
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            const maxSize = 200;
+            const scale = Math.min(maxSize / img.width, maxSize / img.height);
+            canvas.width = img.width * scale;
+            canvas.height = img.height * scale;
+            
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            document.getElementById('previewImage').src = img.src;
+            
+            const colorCount = parseInt(document.getElementById('colorCount').value);
+            currentColors = extractDominantColors(ctx, canvas.width, canvas.height, colorCount);
+            displayResults();
+        }
+        
+        function extractDominantColors(ctx, width, height, numColors) {
+            const imageData = ctx.getImageData(0, 0, width, height);
+            const pixels = imageData.data;
+            const pixelArray = [];
+            
+            for (let i = 0; i < pixels.length; i += 16) {
+                pixelArray.push([pixels[i], pixels[i + 1], pixels[i + 2]]);
+            }
+            
+            return kMeansClustering(pixelArray, numColors);
+        }
+        
+        function kMeansClustering(pixels, k, maxIterations = 20) {
+            let centroids = [];
+            for (let i = 0; i < k; i++) {
+                centroids.push(pixels[Math.floor(Math.random() * pixels.length)]);
+            }
+            
+            for (let iter = 0; iter < maxIterations; iter++) {
+                const clusters = Array.from({length: k}, () => []);
+                
+                pixels.forEach(pixel => {
+                    let minDist = Infinity, minIndex = 0;
+                    centroids.forEach((centroid, index) => {
+                        const dist = colorDistance(pixel, centroid);
+                        if (dist < minDist) {
+                            minDist = dist;
+                            minIndex = index;
+                        }
+                    });
+                    clusters[minIndex].push(pixel);
+                });
+                
+                const newCentroids = clusters.map(cluster => {
+                    if (cluster.length === 0) return centroids[0];
+                    const sum = cluster.reduce((acc, pixel) => [
+                        acc[0] + pixel[0], acc[1] + pixel[1], acc[2] + pixel[2]
+                    ], [0, 0, 0]);
+                    return [
+                        Math.round(sum[0] / cluster.length),
+                        Math.round(sum[1] / cluster.length),
+                        Math.round(sum[2] / cluster.length)
+                    ];
+                });
+                
+                centroids = newCentroids;
+            }
+            
+            return centroids.sort((a, b) => {
+                const brightnessA = (a[0] + a[1] + a[2]) / 3;
+                const brightnessB = (b[0] + b[1] + b[2]) / 3;
+                return brightnessA - brightnessB;
+            });
+        }
+        
+        function colorDistance(c1, c2) {
+            return Math.sqrt(
+                Math.pow(c1[0] - c2[0], 2) +
+                Math.pow(c1[1] - c2[1], 2) +
+                Math.pow(c1[2] - c2[2], 2)
+            );
+        }
+        
+        function rgbToHex(r, g, b) {
+            return '#' + [r, g, b].map(x => {
+                const hex = x.toString(16);
+                return hex.length === 1 ? '0' + hex : hex;
+            }).join('');
+        }
+        
+        function displayResults() {
+            document.getElementById('results').classList.add('show');
+            const palette = document.getElementById('colorPalette');
+            palette.innerHTML = '';
+            
+            currentColors.forEach(color => {
+                const hex = rgbToHex(color[0], color[1], color[2]);
+                const swatch = document.createElement('div');
+                swatch.className = 'color-swatch';
+                swatch.style.background = hex;
+                swatch.innerHTML = `<div>${hex}</div><div style="font-size: 10px;">Click to copy</div>`;
+                swatch.onclick = () => {
+                    navigator.clipboard.writeText(hex);
+                    swatch.innerHTML = `<div>${hex}</div><div style="font-size: 10px;">✓ Copied!</div>`;
+                    setTimeout(() => {
+                        swatch.innerHTML = `<div>${hex}</div><div style="font-size: 10px;">Click to copy</div>`;
+                    }, 1500);
+                };
+                palette.appendChild(swatch);
+            });
+            
+            updateGradient();
+        }
+        
+        function updateGradient() {
+            const hexColors = currentColors.map(c => rgbToHex(c[0], c[1], c[2]));
+            const colorStops = hexColors.join(', ');
+            
+            let gradientCSS = '';
+            const preview = document.getElementById('gradientPreview');
+            
+            switch(currentGradientType) {
+                case 'linear-135':
+                    gradientCSS = `linear-gradient(135deg, ${colorStops})`;
+                    break;
+                case 'linear-90':
+                    gradientCSS = `linear-gradient(90deg, ${colorStops})`;
+                    break;
+                case 'linear-180':
+                    gradientCSS = `linear-gradient(180deg, ${colorStops})`;
+                    break;
+                case 'radial':
+                    gradientCSS = `radial-gradient(circle, ${colorStops})`;
+                    break;
+                case 'conic':
+                    gradientCSS = `conic-gradient(from 0deg, ${colorStops})`;
+                    break;
+            }
+            
+            preview.style.background = gradientCSS;
+            document.getElementById('cssCode').textContent = `background: ${gradientCSS};`;
+            
+            const tailwindClass = `bg-gradient-to-br from-[${hexColors[0]}] via-[${hexColors[Math.floor(hexColors.length/2)]}] to-[${hexColors[hexColors.length-1]}]`;
+            document.getElementById('tailwindCode').textContent = `className="${tailwindClass}"`;
+        }
+        
+        function copyCSSCode() {
+            const code = document.getElementById('cssCode').textContent;
+            navigator.clipboard.writeText(code);
+            event.target.textContent = 'Copied!';
+            event.target.classList.add('copied');
+            setTimeout(() => {
+                event.target.textContent = 'Copy';
+                event.target.classList.remove('copied');
+            }, 2000);
+        }
+        
+        function copyTailwindCode() {
+            const code = document.getElementById('tailwindCode').textContent;
+            navigator.clipboard.writeText(code);
+            event.target.textContent = 'Copied!';
+            event.target.classList.add('copied');
+            setTimeout(() => {
+                event.target.textContent = 'Copy';
+                event.target.classList.remove('copied');
+            }, 2000);
+        }
+    </script>
+</body>
+</html>
